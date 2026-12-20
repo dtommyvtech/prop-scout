@@ -1,0 +1,42 @@
+name: Update NBA data
+
+on:
+  schedule:
+    - cron: "13 8 * * *"    # ~3:13 AM ET: last night's box scores
+    - cron: "47 22 * * *"   # ~5:47 PM ET: injuries + tonight's lines
+  workflow_dispatch:
+    inputs:
+      odds:
+        description: "Also fetch prop lines (uses Odds API credits)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pull stats
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDS_MARKETS: ${{ vars.ODDS_MARKETS }}
+          FETCH_ODDS: ${{ (github.event.schedule == '47 22 * * *' || inputs.odds) && '1' || '0' }}
+        run: python scripts/update.py
+      - name: Commit data
+        run: |
+          git config user.name "data-bot"
+          git config user.email "data-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "Data update $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
